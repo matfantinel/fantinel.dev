@@ -1,0 +1,23 @@
+name: Cross-post to Mastodon
+
+on:
+  # Vercel's GitHub integration reports each finished deploy
+  deployment_status:
+  workflow_dispatch:
+
+concurrency: mastodon
+
+jobs:
+  post:
+    if: github.event_name == 'workflow_dispatch' || (github.event.deployment_status.state == 'success' && github.event.deployment.environment == 'Production')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm run mastodon -- --yes
+        env:
+          MASTODON_INSTANCE: ${{ vars.MASTODON_INSTANCE }}
+          START_DATE: ${{ vars.START_DATE }}
+          MASTODON_TOKEN: ${{ secrets.MASTODON_TOKEN }}
