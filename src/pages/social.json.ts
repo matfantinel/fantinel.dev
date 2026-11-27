@@ -51,7 +51,8 @@ export async function GET() {
       guid: `quick-review:${review.slug}`, type, date: review.date, title: review.title, text,
       url: toAbsoluteUrl(`/quick-reviews/${review.slug}`),
       reviewType: review.type, rating: review.rating,
-      images: review.image ? [{ url: toAbsoluteImage(review.image), alt: `${review.title} (${review.type}): ${review.rating}\n\n${text}` }] : [],
+      // Fallback for when the script can't capture the review card
+      images: review.image ? [{ url: toAbsoluteImage(review.image), alt: `Cover of ${review.title}` }] : [],
     };
   });
 

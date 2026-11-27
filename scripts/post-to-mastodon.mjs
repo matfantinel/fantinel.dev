@@ -4,6 +4,8 @@
 //   --yes  post without asking (used by CI)
 import { createInterface } from 'node:readline/promises';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 const { MASTODON_INSTANCE, MASTODON_TOKEN, START_DATE, SITE_URL = 'https://fantinel.dev', MAX_POSTS = '5' } = process.env;
 const dry = process.argv.includes('--dry');
@@ -33,11 +35,50 @@ async function api(path, init = {}) {
   return res.json();
 }
 
-async function uploadImage({ url, alt }) {
-  const img = await fetch(url);
-  if (!img.ok) throw new Error(`Fetching ${url}: ${img.status}`);
+// v2 review image: click the card's own "Download Review" button on the live page,
+// so the image is exactly what the button gives and the design lives in one place
+async function captureReviewCard(item) {
+  const { chromium } = await import('playwright');
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ deviceScaleFactor: 2 });
+    await page.goto(item.url, { waitUntil: 'networkidle' });
+    const slug = item.guid.slice('quick-review:'.length);
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.click(`[id="quick-review-${slug}"] .m-quick-review-card__download-button`),
+    ]);
+    const png = readFileSync(await download.path());
+    const path = join(tmpdir(), `quick-review-${slug}.png`);
+    writeFileSync(path, png);
+    console.log(`Review card saved to ${path}`);
+    return new Blob([png], { type: 'image/png' });
+  } finally {
+    await browser.close();
+  }
+}
+
+async function getImages(item) {
+  if (item.type !== 'quick-review') return item.images;
+  try {
+    // The card shows the whole review, so that's its alt text
+    const alt = `${item.title} (${item.reviewType}): ${item.rating}\n\n${item.text}`;
+    return [{ file: await captureReviewCard(item), name: 'review.png', alt }];
+  } catch (err) {
+    console.warn(`Couldn't capture the review card, using the cover instead: ${err.message}`);
+    return item.images;
+  }
+}
+
+async function uploadImage({ url, file, name, alt }) {
+  if (!file) {
+    const img = await fetch(url);
+    if (!img.ok) throw new Error(`Fetching ${url}: ${img.status}`);
+    file = new Blob([await img.arrayBuffer()], { type: img.headers.get('content-type') ?? 'image/jpeg' });
+    name = url.split('/').pop();
+  }
   const form = new FormData();
-  form.append('file', new Blob([await img.arrayBuffer()], { type: img.headers.get('content-type') ?? 'image/jpeg' }), url.split('/').pop());
+  form.append('file', file, name);
   form.append('description', alt.slice(0, ALT_LIMIT));
   let media = await api('/api/v2/media', { method: 'POST', body: form });
   // 202: still processing, url is null until it's done
@@ -67,12 +108,14 @@ async function main() {
   const rl = !dry && !yes ? createInterface({ input: process.stdin, output: process.stdout }) : null;
   for (const item of batch) {
     const status = render(item);
-    console.log(`\n--- ${item.guid} ---\n${status}${item.images.map(i => `\n[image] ${i.url}`).join('')}`);
+    console.log(`\n--- ${item.guid} ---\n${status}`);
+    const images = await getImages(item);
+    images.forEach(i => console.log(`[image] ${i.url ?? i.name}`));
     if (dry) continue;
     if (rl && (await rl.question('Post this? (y/N) ')).trim().toLowerCase() !== 'y') continue;
 
     const mediaIds = [];
-    for (const image of item.images) mediaIds.push(await uploadImage(image));
+    for (const image of images) mediaIds.push(await uploadImage(image));
     const body = new URLSearchParams({ status, visibility: 'public' });
     mediaIds.forEach(id => body.append('media_ids[]', id));
     const result = await api('/api/v1/statuses', { method: 'POST', body, headers: { 'Idempotency-Key': item.guid } });

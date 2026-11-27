@@ -22,6 +22,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+      - run: npm ci
+      # Used to capture quick review cards
+      - run: npx playwright install --with-deps chromium
       - run: npm run mastodon -- --yes
         env:
           MASTODON_INSTANCE: ${{ vars.MASTODON_INSTANCE }}
