@@ -3,6 +3,7 @@
 //   --dry  only print what would be posted
 //   --yes  post without asking (used by CI)
 import { createInterface } from 'node:readline/promises';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 
 const { MASTODON_INSTANCE, MASTODON_TOKEN, START_DATE, SITE_URL = 'https://fantinel.dev', MAX_POSTS = '5' } = process.env;
 const dry = process.argv.includes('--dry');
@@ -11,13 +12,14 @@ const startDate = new Date(START_DATE);
 
 const REVIEW_EMOJI = { 'Movie': '🎬', 'TV Show': '📺', 'Game': '🎮', 'Album': '💿', 'Book': '📚' };
 const ALT_LIMIT = 1500; // Mastodon's alt text limit
+const POSTED_FILE = new URL('../data/mastodon-posted.json', import.meta.url);
 
 function render(item) {
   switch (item.type) {
-    case 'blog': return `📝 ${item.title}\n\n${item.text}\n\n${item.url}`;
-    case 'cool-link': return `🔗 ${item.title}\n\n${item.text}\n\n${item.url}`.replace(/\n{3,}/g, '\n\n');
+    case 'blog': return `New blog post: ${item.title}\n\n${item.text}\n\n${item.url}`;
+    case 'cool-link': return `Cool Link: ${item.title}${item.author ? `, by ${item.author}` : ''}\n\n${item.text}\n\n${item.url}`.replace(/\n{3,}/g, '\n\n');
     case 'photography': return `📷 ${item.title}\n\n${item.text}\n\n${item.url}`.replace(/\n{3,}/g, '\n\n');
-    case 'quick-review': return `${REVIEW_EMOJI[item.reviewType] ?? '⭐'} ${item.title}: ${item.rating}\n\n${item.url}`;
+    case 'quick-review': return `${REVIEW_EMOJI[item.reviewType] ?? '⭐'} ${item.title}: ${item.rating}\n\n${item.text}\n\n${item.url}`.replace(/\n{3,}/g, '\n\n');
     default: throw new Error(`Unknown type ${item.type}`);
   }
 }
@@ -30,25 +32,6 @@ async function api(path, init = {}) {
   if (!res.ok) throw new Error(`${init.method ?? 'GET'} ${path}: ${res.status} ${await res.text()}`);
   return res.json();
 }
-
-// The account's own posts are the record of what was already cross-posted
-async function getPostedText() {
-  const me = await api('/api/v1/accounts/verify_credentials');
-  let text = '';
-  let maxId = '';
-  while (true) {
-    const page = await api(`/api/v1/accounts/${me.id}/statuses?limit=40&exclude_reblogs=true${maxId}`);
-    if (!page.length) break;
-    text += page.map(s => s.content + (s.card?.url ?? '')).join('\n');
-    const last = page[page.length - 1];
-    if (new Date(last.created_at) < startDate) break;
-    maxId = `&max_id=${last.id}`;
-  }
-  return text;
-}
-
-const escapeHtml = (s) => s.replaceAll('&', '&amp;');
-const alreadyPosted = (postedText, url) => postedText.includes(url) || postedText.includes(escapeHtml(url));
 
 async function uploadImage({ url, alt }) {
   const img = await fetch(url);
@@ -76,8 +59,8 @@ async function main() {
     .filter(item => new Date(item.date) >= startDate)
     .sort((a, b) => new Date(a.date) - new Date(b.date));
 
-  const postedText = MASTODON_TOKEN ? await getPostedText() : '';
-  const pending = items.filter(item => !alreadyPosted(postedText, item.url));
+  const posted = existsSync(POSTED_FILE) ? JSON.parse(readFileSync(POSTED_FILE, 'utf8')) : [];
+  const pending = items.filter(item => !posted.includes(item.guid));
   const batch = pending.slice(0, Number(MAX_POSTS));
   console.log(`${pending.length} item(s) not posted yet, handling ${batch.length}.`);
 
@@ -92,8 +75,11 @@ async function main() {
     for (const image of item.images) mediaIds.push(await uploadImage(image));
     const body = new URLSearchParams({ status, visibility: 'public' });
     mediaIds.forEach(id => body.append('media_ids[]', id));
-    const posted = await api('/api/v1/statuses', { method: 'POST', body, headers: { 'Idempotency-Key': item.guid } });
-    console.log(`Posted: ${posted.url}`);
+    const result = await api('/api/v1/statuses', { method: 'POST', body, headers: { 'Idempotency-Key': item.guid } });
+    console.log(`Posted: ${result.url}`);
+    // Saved after every post so a run that fails partway doesn't repost what already went out
+    posted.push(item.guid);
+    writeFileSync(POSTED_FILE, JSON.stringify(posted, null, 2) + '\n');
   }
   rl?.close();
 }

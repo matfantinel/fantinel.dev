@@ -7,12 +7,18 @@ on:
 
 concurrency: mastodon
 
+permissions:
+  contents: write
+
 jobs:
   post:
     if: github.event_name == 'workflow_dispatch' || (github.event.deployment_status.state == 'success' && github.event.deployment.environment == 'Production')
     runs-on: ubuntu-latest
     steps:
+      # The deployment event checks out the deployed commit; the posted list is committed to main
       - uses: actions/checkout@v4
+        with:
+          ref: main
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -21,3 +27,12 @@ jobs:
           MASTODON_INSTANCE: ${{ vars.MASTODON_INSTANCE }}
           START_DATE: ${{ vars.START_DATE }}
           MASTODON_TOKEN: ${{ secrets.MASTODON_TOKEN }}
+      - name: Commit posted list
+        if: always()
+        run: |
+          git diff --quiet -- data/mastodon-posted.json && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Mark items as posted to Mastodon" -- data/mastodon-posted.json
+          git pull --rebase
+          git push

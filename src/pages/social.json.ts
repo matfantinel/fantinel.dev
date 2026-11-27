@@ -35,7 +35,7 @@ export async function GET() {
     }
     if (type === PostType.COOL_LINK) {
       const link = data as CoolLink;
-      return { guid: `cool-link:${link.slug}`, type, date: link.savedOn, title: link.title ?? link.url, text: toPlainText(link.content ?? ''), url: link.url, images: [] };
+      return { guid: `cool-link:${link.slug}`, type, date: link.savedOn, title: link.title ?? link.url, author: link.author, text: toPlainText(link.content ?? ''), url: link.url, images: [] };
     }
     if (type === PostType.PHOTOGRAPHY) {
       const photo = data as Photography;
