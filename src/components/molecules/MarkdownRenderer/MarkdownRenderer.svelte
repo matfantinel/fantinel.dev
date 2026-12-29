@@ -1,5 +1,6 @@
 <script lang="ts">
 	import {
+		ImageCarouselTokenizerExtension,
 		MarkerHighlightTokenizerExtension,
 		SparklesHighlightTokenizerExtension
 	} from '@utils/markdown';
@@ -7,6 +8,7 @@
 	import SvelteMarkdown from '@humanspeak/svelte-markdown';
 	import HeadingRenderer from '@markdown/HeadingRenderer.svelte';
 	import ImageRenderer from '@markdown/ImageRenderer.svelte';
+	import ImageCarouselRenderer from '@markdown/ImageCarouselRenderer.svelte';
 	import LinkRenderer from '@markdown/LinkRenderer.svelte';
 	import QuoteCalloutRenderer from '@markdown/QuoteCalloutRenderer.svelte';
   import CodeBlockRenderer from '@markdown/CodeBlockRenderer.svelte';
@@ -28,7 +30,11 @@
 	} : MarkdownRendererProps = $props();
 
 	marked.use({
-		extensions: [SparklesHighlightTokenizerExtension, MarkerHighlightTokenizerExtension]
+		extensions: [
+			SparklesHighlightTokenizerExtension,
+			MarkerHighlightTokenizerExtension,
+			ImageCarouselTokenizerExtension
+		]
 	});
 	const options = marked.defaults;
 
@@ -37,6 +43,7 @@
 		sparklesHighlight: SparklingHighlight,
 		markerHighlight: MarkerHighlight,
 		image: ImageRenderer,
+		imageCarousel: ImageCarouselRenderer,
 		blockquote: QuoteCalloutRenderer,
 		link: LinkRenderer,
 		heading: HeadingRenderer

@@ -23,3 +23,17 @@
 {/snippet}
 
 <Story name="Default" args={{ content: LoremIpsum.mdCode }} />
+
+<Story
+  name="Image Carousel"
+  args={{
+    content: `Images glued together on one line become a carousel:
+
+![A placeholder image](https://picsum.photos/id/1018/1200/800 "First caption")![Another placeholder image](https://picsum.photos/id/1015/1200/800 "Second caption (with parentheses)")![A third placeholder image](https://picsum.photos/id/1016/800/1200)
+
+Images separated by a line break stay as they are:
+
+![A placeholder image](https://picsum.photos/id/1018/1200/800 "Not in a carousel")
+![Another placeholder image](https://picsum.photos/id/1015/1200/800 "Not in a carousel either")`
+  }}
+/>

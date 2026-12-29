@@ -52,3 +52,28 @@ export const MarkerHighlightTokenizerExtension: marked.TokenizerAndRendererExten
     return `<span>${token.text}</span>`;
   }
 };
+export const ImageCarouselTokenizerExtension: marked.TokenizerAndRendererExtension = {
+  name: 'imageCarousel',
+  level: 'block',
+  tokenizer(src: string) {
+    // A single line holding 2+ images glued together, e.g. ![a](a.jpg)![b](b.jpg)
+    // Images separated by any line break are left alone
+    const match = /^!\[[^\n]*(?:\n|$)/.exec(src);
+    if (!match) return;
+
+    // Let marked parse the line, so alt texts/captions with brackets or parentheses still work
+    const tokens = this.lexer.inlineTokens(match[0].trim());
+    if (tokens.length < 2 || tokens.some((token) => token.type !== 'image')) return;
+
+    return {
+      type: 'imageCarousel',
+      raw: match[0],
+      count: tokens.length,
+      tokens
+    };
+  },
+  renderer(token) {
+    // ⚠️ Only applies to the generated RSS file
+    return `<p>${this.parser.parseInline(token.tokens ?? [])}</p>`;
+  }
+};
